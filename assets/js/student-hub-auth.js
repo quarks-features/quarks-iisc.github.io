@@ -40,7 +40,11 @@ const msal = new PublicClientApplication({
     // return to that page, which never loads MSAL, and the login would be lost.
     navigateToLoginRequestUrl: false,
   },
-  cache: { cacheLocation: "sessionStorage" },
+  // localStorage, not sessionStorage: the installed app (PWA) starts a fresh
+  // session every time it is opened, so sessionStorage would sign students out
+  // on every launch. Trade-off: the sign-in stays on the device until they
+  // press "Sign out" (which clears it).
+  cache: { cacheLocation: "localStorage" },
 });
 
 // MSAL CALL: required before any other MSAL call.
@@ -87,7 +91,7 @@ export async function startMicrosoftLogin() {
 }
 
 /**
- * Forgets the Microsoft session in this browser tab only. It does not sign
+ * Forgets the Microsoft session in this browser (and the installed app). It does not sign
  * the user out of Outlook/Teams: returning false from onRedirectNavigate
  * clears MSAL's cache without visiting Microsoft's logout page.
  */

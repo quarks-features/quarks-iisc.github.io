@@ -29,6 +29,16 @@ sitemap: false
     <p class="hub-status">The Student Hub needs JavaScript to check your IISc sign-in.</p>
   </noscript>
 
+  <!-- Shown only inside the installed app when nobody is signed in (see the script
+       at the bottom). In a normal browser tab, signed-out visitors are sent to the
+       home page instead. Nothing private lives here, so it is safe to be in the HTML. -->
+  <div id="hub-signin" class="hub-signin" hidden>
+    <h3>Sign in to the Student Hub</h3>
+    <p>Use your <strong>@iisc.ac.in</strong> Microsoft account.</p>
+    <p id="hub-signin-error" class="hub-signin-error" role="alert" hidden></p>
+    <button id="hub-signin-btn" type="button" class="btn btn-dark">Sign in with Microsoft</button>
+  </div>
+
   <div id="hub-content" hidden>
 
     <div class="hub-account">
@@ -40,6 +50,22 @@ sitemap: false
       <button id="hub-signout" type="button" class="btn btn-outline-dark btn-sm">
         <i class="fas fa-sign-out-alt mr-1" aria-hidden="true"></i>Sign out
       </button>
+    </div>
+
+    <!-- "Install app" bar. Hidden until assets/js/student-hub-pwa.js decides the
+         browser can install the hub (Android/desktop: install event; iPhone: manual steps). -->
+    <div id="hub-install" class="hub-install" hidden>
+      <div>
+        <strong>Install the Student Hub app</strong>
+        <span class="hub-install-text">Open the hub from your home screen, like any other app.</span>
+      </div>
+      <button id="hub-install-btn" type="button" class="btn btn-dark btn-sm">
+        <i class="fas fa-download mr-1" aria-hidden="true"></i>Install app
+      </button>
+      <p id="hub-install-help" class="hub-install-help" hidden>
+        On iPhone or iPad: tap the <strong>Share</strong> button in Safari, then choose
+        <strong>Add to Home Screen</strong>.
+      </p>
     </div>
 
     {% include hub-calendar.html %}
@@ -86,6 +112,7 @@ sitemap: false
     </div>
 
   </div>
+
 </section>
 
 <style>
@@ -112,6 +139,55 @@ sitemap: false
     margin-bottom: 2rem;
     border: 1px solid rgba(0, 0, 0, 0.1);
     border-radius: 8px;
+  }
+  /* Installed app: who is signed in lives in the header avatar instead (see setupAvatar). */
+  html.hub-app .hub-account {
+    display: none;
+  }
+  .hub-signin {
+    max-width: 420px;
+    margin: 2rem auto 3rem;
+    padding: 1.5rem 1.25rem;
+    text-align: center;
+    border: 1px solid var(--card-border, rgba(0, 0, 0, 0.1));
+    border-radius: 8px;
+  }
+  .hub-signin[hidden] {
+    display: none;
+  }
+  .hub-signin-error {
+    color: #b02a37;
+    font-size: 0.95rem;
+  }
+  .hub-signin-error[hidden] {
+    display: none;
+  }
+  .hub-install {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 1.25rem;
+    margin: -1rem 0 2rem;
+    border: 1px solid var(--card-border, rgba(0, 0, 0, 0.1));
+    border-radius: 8px;
+  }
+  .hub-install[hidden] {
+    display: none; /* the display:flex above would otherwise override [hidden] */
+  }
+  .hub-install-text {
+    display: block;
+    color: var(--text-muted, #6c757d); /* site variable: stays readable in dark mode */
+    font-size: 0.9rem;
+  }
+  .hub-install-help {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 0.9rem;
+  }
+  .hub-install-help[hidden] {
+    display: none;
   }
   .hub-account-label,
   .hub-account-email {
@@ -253,8 +329,13 @@ sitemap: false
   }
 </style>
 
+<!-- App support (service worker + Install button). defer: it must run after
+     _layouts/default.html has defined window.STUDENT_HUB at the end of <body>. -->
+<script defer src="{{ '/assets/js/student-hub-pwa.js' | prepend: site.baseurl }}"></script>
+
 <script type="module">
   const HOME = {{ "/" | prepend: site.baseurl | jsonify }};
+  const HUB = {{ "/student-hub/" | prepend: site.baseurl | jsonify }};
   const AUTH_MODULE = {{ "/assets/js/student-hub-auth.js" | prepend: site.baseurl | jsonify }};
 
   const PREVIEW = {% if jekyll.environment == "production" %}false{% else %}
@@ -402,7 +483,84 @@ sitemap: false
     }
   }
 
-  if (!student) {
+  // Opened from the home-screen icon (the installed app)? Never in the local ?preview.
+  const IN_APP = !PREVIEW && !!(window.StudentHubApp && window.StudentHubApp.isStandalone());
+
+  // Installed app only: instead of leaving for the public home page (which is
+  // outside the app and has no sign-in of its own), offer Microsoft sign-in
+  // right here. #hub-content stays hidden: nothing private is shown until the
+  // token has been verified, exactly as in the browser.
+  function showSignIn(message) {
+    document.getElementById("hub-status").hidden = true;
+    const errorEl = document.getElementById("hub-signin-error");
+    if (message) {
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+    }
+    document.getElementById("hub-signin").hidden = false;
+
+    const button = document.getElementById("hub-signin-btn");
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      errorEl.hidden = true;
+      try {
+        alerts.markLoginPending(); // so the page can report success or failure on return
+        auth = auth || (await import(AUTH_MODULE));
+        await auth.startMicrosoftLogin(); // full-page redirect to Microsoft, then back here
+      } catch (err) {
+        console.error("Student Hub: could not start sign-in", err);
+        errorEl.textContent = "We could not start Microsoft sign-in. Check your connection and try again.";
+        errorEl.hidden = false;
+        button.disabled = false;
+      }
+    });
+  }
+
+  // Installed app only: show who is signed in as a small avatar in the header,
+  // with a menu holding the name, email and Sign out. The big "Signed in as" card
+  // is hidden there by CSS. Sign out reuses the existing button's handler below.
+  function setupAvatar(who) {
+    if (!(window.StudentHubApp && window.StudentHubApp.isStandalone())) return;
+    const avatar = document.getElementById("hub-avatar");
+    const menu = document.getElementById("hub-avatar-menu");
+    if (!avatar || !menu) return;
+
+    // Words that start with a letter only, so "Name Surname (UG)" gives "NS", not "N(".
+    const parts = (who.name || "").trim().split(/\s+/).filter((w) => /^\p{L}/u.test(w));
+    const initials = parts.length >= 2
+      ? parts[0][0] + parts[parts.length - 1][0]
+      : parts.length === 1 ? parts[0].slice(0, 2) : (who.email || "?").slice(0, 1);
+    avatar.textContent = initials.toUpperCase();
+    avatar.setAttribute("aria-label", "Account: " + (who.name || who.email || ""));
+    document.getElementById("hub-avatar-name").textContent = who.name || who.email || "";
+    document.getElementById("hub-avatar-email").textContent = who.name ? who.email || "" : "";
+    avatar.hidden = false;
+
+    const close = () => { menu.hidden = true; avatar.setAttribute("aria-expanded", "false"); };
+    const open = () => { menu.hidden = false; avatar.setAttribute("aria-expanded", "true"); };
+
+    avatar.addEventListener("click", (event) => {
+      event.stopPropagation();
+      menu.hidden ? open() : close();
+    });
+    document.addEventListener("click", (event) => {
+      if (!menu.hidden && !menu.contains(event.target)) close();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !menu.hidden) { close(); avatar.focus(); }
+    });
+    window.addEventListener("scroll", close, { passive: true }); // the header slides away on scroll
+    window.addEventListener("resize", close);
+
+    document.getElementById("hub-avatar-signout").addEventListener("click", () => {
+      close();
+      document.getElementById("hub-signout").click(); // same handler as the card's button
+    });
+  }
+
+  if (!student && IN_APP) {
+    showSignIn(failure);
+  } else if (!student) {
     // STEP 3 (REDIRECT): not signed in, not IISc, or the check failed.
     // The popup is shown on the home page after the redirect.
     if (failure) alerts.flash("error", "Sign-in failed", failure);
@@ -414,6 +572,7 @@ sitemap: false
     document.getElementById("hub-status").hidden = true;
     document.getElementById("hub-content").hidden = false;
     loadCollapsibleCSV();
+    setupAvatar(student);
 
     if (loginAttempted && !PREVIEW) {
       alerts.show("success", "Signed in", `Welcome, ${student.name || student.email}!`);
@@ -428,7 +587,10 @@ sitemap: false
         return; // stay on the hub: the user is still signed in
       }
       alerts.flash("success", "Signed out", "You have been signed out of the Student Hub.");
-      window.location.replace(HOME);
+      // In the installed app, stay in the app (it shows the sign-in screen);
+      // in a browser tab, go to the home page as before.
+      const inApp = !!(window.StudentHubApp && window.StudentHubApp.isStandalone());
+      window.location.replace(inApp ? HUB : HOME);
     });
   }
 </script>

@@ -9,6 +9,145 @@
 
     <link rel="icon" href="{{ site.baseurl }}/assets/images/favicon.ico" />
 
+    {% if page.url contains 'student-hub' %}
+    <!-- Student Hub app (PWA). Only hub pages get these, so the rest of the
+         site is not offered as an installable app. -->
+    <link rel="manifest" href="{{ site.baseurl }}/student-hub/manifest.webmanifest" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="apple-touch-icon" href="{{ site.baseurl }}/assets/images/pwa/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Student Hub" />
+    <script>
+      // The phone draws its status bar (and navigation bar) from the theme-color tag,
+      // which cannot follow the page's dark mode by itself. Keep it in step with the
+      // page: the header colour in each mode. Dark mode is a class on <html>, set a
+      // moment later by the page's own script and flipped by the moon/sun button.
+      (function () {
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (!meta) return;
+        function sync() {
+          var dark = document.documentElement.classList.contains("dark-mode");
+          meta.setAttribute("content", dark ? "#1e1e1e" : "#ffffff");
+        }
+        sync();
+        new MutationObserver(sync).observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ["class"],
+        });
+      })();
+
+      // Opened from the home-screen icon (the installed app)? Mark the page, as
+      // early as possible so there is no flash, so the rules below can remove the
+      // public website's navigation. A normal browser tab is not affected.
+      (function () {
+        var app =
+          window.navigator.standalone === true ||
+          (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+        if (app) document.documentElement.classList.add("hub-app");
+      })();
+    </script>
+    <style>
+      /* Installed app only: no way to wander off to Stories, Poems, etc. Keep the
+         logo and the dark-mode switch; the logo is pointed at the hub by
+         assets/js/student-hub-pwa.js. */
+      html.hub-app .navbar-nav > .nav-item:not(.hub-app-keep),
+      html.hub-app .hub-app-keep .lunrsearch-wrapper,
+      html.hub-app .nav-scroll-arrow,
+      html.hub-app #site-footer {
+        display: none !important;
+      }
+      html.hub-app .navbar-toggler {
+        display: none !important;
+      }
+      /* Account avatar + its menu (shown only in the installed app, by the hub page script). */
+      .hub-avatar {
+        width: 34px;
+        height: 34px;
+        margin-right: 0.5rem;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        border: 1.5px solid var(--border-color, rgba(0, 0, 0, 0.2));
+        background: var(--card-bg, #fff);
+        color: var(--heading-color, #212529);
+        font: 600 0.85rem/1 "Inter", sans-serif;
+        letter-spacing: 0.02em;
+        cursor: pointer;
+      }
+      .hub-avatar[hidden],
+      .hub-avatar-menu[hidden] {
+        display: none;
+      }
+      /* Show "selected" with a darker border and draw the keyboard focus ring INSIDE the
+         circle: the default ring is drawn outside it and was cut off by the 48px header. */
+      .hub-avatar[aria-expanded="true"] {
+        border-color: var(--heading-color, #212529);
+      }
+      .hub-avatar:focus,
+      html.hub-app .dark-mode-toggle:focus {
+        outline: none;
+      }
+      .hub-avatar:focus-visible,
+      html.hub-app .dark-mode-toggle:focus-visible {
+        outline: 2px solid var(--heading-color, #212529);
+        outline-offset: -4px;
+      }
+      /* Installed app: the moon/sun switch is the same size as the avatar (on phones it
+         was a 20px dot with a tiny icon). */
+      html.hub-app .dark-mode-toggle {
+        width: 34px;
+        height: 34px;
+        margin-left: 0;
+      }
+      html.hub-app .dark-mode-toggle i {
+        font-size: 1rem;
+      }
+      .hub-avatar-menu {
+        position: fixed;
+        top: calc(var(--navbar-height, 57px) + 6px);
+        right: 8px;
+        z-index: 1100;
+        min-width: 220px;
+        max-width: calc(100vw - 16px);
+        padding: 0.9rem 1rem;
+        background: var(--card-bg, #fff);
+        color: var(--text-color, #212529);
+        border: 1px solid var(--card-border, rgba(0, 0, 0, 0.12));
+        border-radius: 10px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+      }
+      .hub-avatar-menu-name {
+        font-weight: 600;
+      }
+      .hub-avatar-menu-email {
+        margin-bottom: 0.75rem;
+        font-size: 0.85rem;
+        color: var(--text-muted, #6c757d);
+        word-break: break-all;
+      }
+      .hub-avatar-menu-signout {
+        width: 100%;
+        min-height: 44px;
+        border: 1.5px solid var(--border-color, rgba(0, 0, 0, 0.2));
+        border-radius: 8px;
+        background: none;
+        color: inherit;
+        font-weight: 600;
+      }
+      /* The menu list normally sits behind the hamburger on phones; with only the
+         dark-mode switch (and avatar) left, show it directly instead. */
+      html.hub-app .navbar-collapse {
+        display: flex !important;
+        flex-basis: auto;
+        flex-grow: 0;
+        margin-left: auto;
+      }
+    </style>
+    {% endif %}
+
     <title>{{ page.title | remove: '~~' }} | {{site.name}}</title>
 
     {% seo %}
@@ -267,8 +406,22 @@
               </div>
             </li>
 
-            <li class="nav-item d-flex align-items-center ml-lg-4">
+            <li class="nav-item hub-app-keep d-flex align-items-center ml-lg-4">
               {% include search-lunr.html %}
+              {% if page.url contains 'student-hub' %}
+              <!-- Installed app only: who is signed in, with Sign out. Filled in and
+                   shown by the script in student-hub/index.html. -->
+              <button
+                type="button"
+                id="hub-avatar"
+                class="hub-avatar"
+                aria-haspopup="true"
+                aria-expanded="false"
+                aria-controls="hub-avatar-menu"
+                aria-label="Account"
+                hidden
+              ></button>
+              {% endif %}
               <a
                 class="nav-link dark-mode-toggle ml-1"
                 id="dark-mode-toggle"
@@ -285,6 +438,18 @@
         </div>
       </div>
     </nav>
+
+    {% if page.url contains 'student-hub' %}
+    <!-- Menu opened by the avatar above. Outside the navbar on purpose: the navbar
+         scrolls and clips what is inside it. -->
+    <div id="hub-avatar-menu" class="hub-avatar-menu" role="dialog" aria-label="Account" hidden>
+      <div id="hub-avatar-name" class="hub-avatar-menu-name"></div>
+      <div id="hub-avatar-email" class="hub-avatar-menu-email"></div>
+      <button type="button" id="hub-avatar-signout" class="hub-avatar-menu-signout">
+        <i class="fas fa-sign-out-alt mr-1" aria-hidden="true"></i>Sign out
+      </button>
+    </div>
+    {% endif %}
 
     <!-- End Navigation
 ================================================== -->
