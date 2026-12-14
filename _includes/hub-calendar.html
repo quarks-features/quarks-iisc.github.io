@@ -5,14 +5,17 @@
   .cal-actions { display:flex; flex-wrap:wrap; gap:.75rem; justify-content:center; margin:1.5rem 0; padding:0 1rem; }
   .cal-btn { font-family:"Inter",sans-serif; font-weight:600; font-size:.9rem; padding:.6rem 1.2rem; border-radius:999px; border:1.5px solid var(--border-color); color:var(--text-color); background:var(--card-bg); text-decoration:none; transition:transform .15s ease, box-shadow .15s ease; }
   .cal-btn:hover { transform:translateY(-2px); box-shadow:var(--card-shadow); text-decoration:none; color:var(--text-color); }
-  .cal-btn-primary { background:#1a73e8; color:#fff; border-color:#1a73e8; }
-  .cal-btn-primary:hover { background:#1666d0; color:#fff; }
+  /* Doubled class so the site-wide dark-mode link colour (pale blue) cannot override the white text. */
+  .cal-btn.cal-btn-primary { background:#1a73e8; color:#fff; border-color:#1a73e8; }
+  .cal-btn.cal-btn-primary:hover { background:#1666d0; color:#fff; }
 
   .cal-layout { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:1.5rem; max-width:1150px; margin:0 auto 3rem; padding:0 1rem; font-family:"Inter",sans-serif; }
   .cal-card { background:var(--card-bg); border:1px solid var(--card-border); border-radius:12px; box-shadow:var(--card-shadow); padding:1.25rem; color:var(--text-color); }
   .cal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; }
   .cal-head h3 { font-family:"Playfair Display",serif; font-size:1.7rem; margin:0; color:var(--heading-color); }
-  .cal-nav button { background:none; border:1px solid var(--border-color); color:var(--text-color); border-radius:8px; width:36px; height:36px; font-size:1.2rem; line-height:1; cursor:pointer; margin-left:.35rem; }
+  .cal-nav { display:flex; flex:none; align-items:center; }
+  .cal-head h3 { min-width:0; }
+  .cal-nav button { background:none; border:1px solid var(--border-color); color:var(--text-color); border-radius:8px; width:44px; height:44px; font-size:1.2rem; line-height:1; cursor:pointer; margin-left:.35rem; }
   .cal-nav button:hover { background:var(--highlight-color); }
   .cal-nav .cal-today { width:auto; padding:0 .8rem; font-size:.8rem; font-weight:600; }
   .cal-dow, .cal-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); }
@@ -40,7 +43,10 @@
   .cal-empty { color:var(--text-muted); font-size:.9rem; padding:.5rem 0; }
   .cal-note { text-align:center; font-size:.82rem; color:var(--text-muted); margin:-1.5rem 0 3rem; padding:0 1rem; }
   @media (max-width:860px) {
-    .cal-layout { grid-template-columns:1fr; }
+    .cal-layout { grid-template-columns:minmax(0,1fr); padding:0 .5rem; }
+    .cal-card { padding:.5rem; }
+    .cal-nav .cal-today { padding:0 .5rem; }
+    .cal-head { padding:.25rem .25rem 0; }
     .cal-day { min-height:54px; }
     .cal-chip { height:6px; padding:0; font-size:0; border-radius:3px; }
     .cal-head h3 { font-size:1.35rem; }
@@ -57,7 +63,7 @@
   <div class="cal-actions">
     <a class="cal-btn cal-btn-primary" target="_blank" rel="noopener"
        href="https://calendar.google.com/calendar/u/0?cid={{ site.calendar_cid | default: cal | url_encode }}">+ Add to my Google Calendar</a>
-    <a class="cal-btn" href="https://calendar.google.com/calendar/ical/{{ cal | url_encode }}/public/basic.ics">Apple / Outlook (.ics)</a>
+    <a class="cal-btn" target="_blank" rel="noopener" href="https://calendar.google.com/calendar/ical/{{ cal | url_encode }}/public/basic.ics">Apple / Outlook (.ics)</a>
   </div>
 
   <div class="cal-layout">
@@ -90,7 +96,8 @@
     var $ = function (id) { return document.getElementById(id); };
     function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; }
     function key(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
-    function hue(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return 'hsl(' + h + ',55%,42%)'; }
+    // 30% lightness keeps white tag text at 4.5:1 or better for every possible hue (yellow is the worst case).
+    function hue(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return 'hsl(' + h + ',55%,30%)'; }
 
     function parse(e) {
       var allDay = !!e.start.date, st = new Date(e.start.dateTime || e.start.date + 'T00:00:00');
