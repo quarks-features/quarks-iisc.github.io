@@ -1,4 +1,4 @@
-var CONFIG = {
+var CAL_CONFIG = {
   CALENDAR_ID: 'PASTE_CALENDAR_ID_HERE@group.calendar.google.com',
   SHEET_NAME: '',
   DEFAULT_DURATION_MIN: 60
@@ -38,7 +38,7 @@ function rebuildAll() {
   if (!lock.tryLock(30000)) return;
   try {
     var sheet = getSheet_();
-    var cal = CalendarApp.getCalendarById(CONFIG.CALENDAR_ID);
+    var cal = CalendarApp.getCalendarById(CAL_CONFIG.CALENDAR_ID);
     var lastCol = sheet.getLastColumn(), lastRow = sheet.getLastRow();
     var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim().toLowerCase(); });
     var idCol = headers.indexOf(ID_HEADER.toLowerCase());
@@ -58,14 +58,14 @@ function rebuildAll() {
 
 function getSheet_() {
   var ss = SpreadsheetApp.getActive();
-  return (CONFIG.SHEET_NAME && ss.getSheetByName(CONFIG.SHEET_NAME)) || ss.getSheets()[0];
+  return (CAL_CONFIG.SHEET_NAME && ss.getSheetByName(CAL_CONFIG.SHEET_NAME)) || ss.getSheets()[0];
 }
 
 function run_() {
   var ss = SpreadsheetApp.getActive();
   var sheet = getSheet_();
-  var cal = CalendarApp.getCalendarById(CONFIG.CALENDAR_ID);
-  if (!cal) throw new Error('Calendar not found / no access: ' + CONFIG.CALENDAR_ID);
+  var cal = CalendarApp.getCalendarById(CAL_CONFIG.CALENDAR_ID);
+  if (!cal) throw new Error('Calendar not found / no access: ' + CAL_CONFIG.CALENDAR_ID);
 
   var lastRow = sheet.getLastRow(), lastCol = sheet.getLastColumn();
   if (lastRow < 2) return;
@@ -185,7 +185,7 @@ function times_(dateStr, startStr, endDateStr, endStr) {
     return { start: start, end: end, allDay: true };
   }
   var s = parse(dateStr, startStr);
-  var e = endStr ? parse(endDateStr, endStr) : new Date(s.getTime() + CONFIG.DEFAULT_DURATION_MIN * 60000);
-  if (e <= s) e = new Date(s.getTime() + CONFIG.DEFAULT_DURATION_MIN * 60000);
+  var e = endStr ? parse(endDateStr, endStr) : new Date(s.getTime() + CAL_CONFIG.DEFAULT_DURATION_MIN * 60000);
+  if (e <= s) e = new Date(s.getTime() + CAL_CONFIG.DEFAULT_DURATION_MIN * 60000);
   return { start: s, end: e, allDay: false };
 }
