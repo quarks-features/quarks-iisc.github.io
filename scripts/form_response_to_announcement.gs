@@ -1,233 +1,137 @@
 
-const CONFIG = {
-  SHEET_NAME: 'Form Responses 1',
-  CALENDAR_ID: 'primary',
-  TIMEZONE: 'Asia/Kolkata',
-  EVENT_DURATION_MINUTES: 60,
+/*
+ * QUARKS EVENT AUTOMATION
+ * Stage 1: Configuration and response processing
+ */
 
-  // These must match your Google Form response column headers.
-  FIELDS: {
-    club: 'Club name',
-    title: 'Announcement title',
-    date: 'Date',
-    link: 'Link',
-    poster: 'Poster upload',
-    time: 'Time',
-    venue: 'Venue',
-    description: 'Description'
-  }
+const CONFIG = {
+  TIMEZONE: "Asia/Kolkata",
+
+  // Replace this with the ID of your existing Google Calendar.
+  CALENDAR_ID: "YOUR_CALENDAR_ID",
+
+  // Names of the sheets in your response spreadsheet.
+  RESPONSE_SHEET: "Form Responses 1",
+  REGISTRY_SHEET: "Event Registry",
+
+  // How often we check for edited form responses.
+  CHECK_INTERVAL_MINUTES: 5
 };
 
 
-// Run this function ONCE to install the trigger.
-function setupTrigger() {
+/**
+ * Run this function once to initialise the project.
+ */
+function setup() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  // Avoid installing duplicate triggers.
-  const existing = ScriptApp.getProjectTriggers();
+  if (!ss) {
+    throw new Error("No linked response spreadsheet found.");
+  }
 
-  existing.forEach(trigger => {
-    if (trigger.getHandlerFunction() === 'onFormSubmit') {
+  let registry = ss.getSheetByName(CONFIG.REGISTRY_SHEET);
+
+  if (!registry) {
+    registry = ss.insertSheet(CONFIG.REGISTRY_SHEET);
+  }
+
+  const headers = [
+    "Event ID",
+    "Response ID",
+    "Club",
+    "Convener Email",
+    "Title",
+    "Calendar Event ID",
+    "Announcement Path",
+    "Poster Path",
+    "Status",
+    "Last Processed Hash",
+    "Last Updated",
+    "Processing Status"
+  ];
+
+  if (registry.getLastRow() === 0) {
+    registry.appendRow(headers);
+  }
+
+  // Verify that the configured calendar is accessible.
+  const calendar = CalendarApp.getCalendarById(CONFIG.CALENDAR_ID);
+
+  if (!calendar) {
+    throw new Error(
+      "Calendar not found. Check CONFIG.CALENDAR_ID and permissions."
+    );
+  }
+
+  // Remove duplicate triggers created by repeated setup runs.
+  const triggers = ScriptApp.getProjectTriggers();
+
+  triggers.forEach(trigger => {
+    if (trigger.getHandlerFunction() === "processNewResponses") {
       ScriptApp.deleteTrigger(trigger);
     }
   });
 
-  ScriptApp.newTrigger('onFormSubmit')
+  // Process newly submitted responses.
+  ScriptApp.newTrigger("processNewResponses")
     .forSpreadsheet(ss)
     .onFormSubmit()
     .create();
+
+  console.log("Quarks setup completed.");
 }
 
 
-// Runs automatically on every form submission.
-function onFormSubmit(e) {
+/**
+ * Stage 1: Read and inspect new form submissions.
+ * We will add event creation in the next stage.
+ */
+function processNewResponses(e) {
+  if (!e || !e.range) {
+    throw new Error(
+      "This function must run from the spreadsheet form-submit trigger."
+    );
+  }
+
   const sheet = e.range.getSheet();
+
+  if (sheet.getName() !== CONFIG.RESPONSE_SHEET) {
+    return;
+  }
+
   const row = e.range.getRow();
 
-  if (sheet.getName() !== CONFIG.SHEET_NAME) return;
-
-  try {
-    const headers = sheet
-      .getRange(1, 1, 1, sheet.getLastColumn())
-      .getDisplayValues()[0];
-
-    const values = sheet
-      .getRange(row, 1, 1, sheet.getLastColumn())
-      .getValues()[0];
-
-    const displayValues = sheet
-      .getRange(row, 1, 1, sheet.getLastColumn())
-      .getDisplayValues()[0];
-
-    const response = {};
-
-    Object.entries(CONFIG.FIELDS).forEach(([key, header]) => {
-      const index = headers.indexOf(header);
-
-      if (index === -1) {
-        throw new Error(`Missing form field: ${header}`);
-      }
-
-      response[key] = values[index];
-    });
-
-    response.timeDisplay =
-      displayValues[headers.indexOf(CONFIG.FIELDS.time)];
-
-    validateResponse(response);
-
-    const event = createCalendarEvent(response);
-
-    updateLogColumns(sheet, row, {
-      eventId: event.getId(),
-      status: 'SUCCESS',
-      error: ''
-    });
-
-  } catch (error) {
-    updateLogColumns(sheet, row, {
-      eventId: '',
-      status: 'FAILED',
-      error: error.message
-    });
-
-    notifyAdmin(error, row);
-  }
-}
-
-
-// Check that the submission contains valid information.
-function validateResponse(data) {
-  const required = [
-    'club', 'title', 'date', 'time',
-    'venue', 'description'
-  ];
-
-  required.forEach(field => {
-    if (!data[field]) {
-      throw new Error(`Missing required field: ${field}`);
-    }
-  });
-
-  if (!(data.date instanceof Date) ||
-      isNaN(data.date.getTime())) {
-    throw new Error('Invalid event date.');
-  }
-
-  if (!data.timeDisplay) {
-    throw new Error('Invalid event time.');
-  }
-}
-
-
-// Convert form date and time into a JavaScript Date.
-function getEventStart(date, timeText) {
-  const match = timeText.match(
-    /^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i
-  );
-
-  if (!match) {
-    throw new Error('Unrecognised time format: ' + timeText);
-  }
-
-  let hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  const meridiem = match[3]?.toUpperCase();
-
-  if (minutes > 59 || hours > 23) {
-    throw new Error('Invalid event time.');
-  }
-
-  if (meridiem) {
-    if (hours < 1 || hours > 12) {
-      throw new Error('Invalid 12-hour time.');
-    }
-
-    if (meridiem === 'PM' && hours !== 12) hours += 12;
-    if (meridiem === 'AM' && hours === 12) hours = 0;
-  }
-
-  const start = new Date(date);
-  start.setHours(hours, minutes, 0, 0);
-
-  return start;
-}
-
-
-// Create the Google Calendar event.
-function createCalendarEvent(data) {
-  const calendar = CalendarApp.getCalendarById(
-    CONFIG.CALENDAR_ID
-  );
-
-  if (!calendar) {
-    throw new Error('Calendar not found or inaccessible.');
-  }
-
-  const start = getEventStart(data.date, data.timeDisplay);
-
-  const end = new Date(
-    start.getTime() +
-    CONFIG.EVENT_DURATION_MINUTES * 60 * 1000
-  );
-
-  const description = [
-    `Club: ${data.club}`,
-    '',
-    data.description,
-    '',
-    `Registration / event link: ${data.link || 'Not provided'}`,
-    `Poster: ${data.poster || 'Not provided'}`
-  ].join('\n');
-
-  return calendar.createEvent(
-    data.title,
-    start,
-    end,
-    {
-      location: data.venue,
-      description: description
-    }
-  );
-}
-
-
-// Add tracking columns to the response sheet.
-function updateLogColumns(sheet, row, result) {
   const headers = sheet
     .getRange(1, 1, 1, sheet.getLastColumn())
-    .getDisplayValues()[0];
+    .getValues()[0];
 
-  const logFields = {
-    'Calendar Event ID': result.eventId,
-    'Processing Status': result.status,
-    'Processing Error': result.error
-  };
+  const values = sheet
+    .getRange(row, 1, 1, sheet.getLastColumn())
+    .getValues()[0];
 
-  Object.entries(logFields).forEach(([name, value]) => {
-    let index = headers.indexOf(name);
+  const response = {};
 
-    if (index === -1) {
-      index = sheet.getLastColumn();
-      sheet.getRange(1, index + 1).setValue(name);
-      headers.push(name);
-    }
-
-    sheet.getRange(row, index + 1).setValue(value);
+  headers.forEach((header, index) => {
+    response[String(header).trim()] = values[index];
   });
+
+  console.log("New Quarks response received:");
+  console.log(JSON.stringify(response));
+
+  // Event ID generation and registry insertion
+  // will be added after we confirm the actual form headers.
 }
 
 
-// Notify the administrator if something fails.
-function notifyAdmin(error, row) {
-  const adminEmail = 'YOUR_ADMIN_EMAIL';
+/**
+ * Generate an immutable event identifier.
+ */
+function generateEventId() {
+  const year = new Date().getFullYear();
+  const randomPart = Utilities.getUuid()
+    .replace(/-/g, "")
+    .substring(0, 8)
+    .toUpperCase();
 
-  MailApp.sendEmail({
-    to: adminEmail,
-    subject: 'Quarks announcement automation failed',
-    body:
-      `Processing failed for response row ${row}.\n\n` +
-      `Error: ${error.message}\n\n` +
-      `Please check the response spreadsheet and Apps Script logs.`
-  });
+  return `QK-${year}-${randomPart}`;
 }
