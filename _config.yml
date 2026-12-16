@@ -87,6 +87,10 @@ student_hub:
   # Supabase project shared with course-review. verify-session must be
   # deployed there (see supabase/functions/verify-session/README.md).
   verify_session_url: "https://adwtxgeoppbanxqqfmik.supabase.co/functions/v1/verify-session"
+  # Push notifications (installed app only). The PUBLIC half of the push key pair
+  # (VAPID, URL-safe base64, 87 characters). Leave empty until the sender exists:
+  # empty hides the "Turn on notifications" switch. Never put the private half here.
+  push_public_key: ""
 
 exclude: [changelog.md, LICENSE.txt, README.md, Gemfile, Gemfile.lock, supabase]
 

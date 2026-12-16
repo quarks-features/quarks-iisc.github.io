@@ -332,6 +332,8 @@ sitemap: false
 <!-- App support (service worker + Install button). defer: it must run after
      _layouts/default.html has defined window.STUDENT_HUB at the end of <body>. -->
 <script defer src="{{ '/assets/js/student-hub-pwa.js' | prepend: site.baseurl }}"></script>
+<!-- Notifications bell in the top bar (installed app only). -->
+<script defer src="{{ '/assets/js/student-hub-notify.js' | prepend: site.baseurl }}"></script>
 
 <script type="module">
   const HOME = {{ "/" | prepend: site.baseurl | jsonify }};
@@ -535,6 +537,8 @@ sitemap: false
     document.getElementById("hub-avatar-name").textContent = who.name || who.email || "";
     document.getElementById("hub-avatar-email").textContent = who.name ? who.email || "" : "";
     avatar.hidden = false;
+    // Notifications bell next to the avatar (it decides for itself whether to show).
+    if (window.StudentHubNotify) window.StudentHubNotify.init();
 
     const close = () => { menu.hidden = true; avatar.setAttribute("aria-expanded", "false"); };
     const open = () => { menu.hidden = false; avatar.setAttribute("aria-expanded", "true"); };
@@ -577,6 +581,10 @@ sitemap: false
     if (loginAttempted && !PREVIEW) {
       alerts.show("success", "Signed in", `Welcome, ${student.name || student.email}!`);
     }
+
+    // If the phone has notifications turned off for this app, say so once per opening
+    // (after the "Signed in" popup above has gone, so the two do not cover each other).
+    if (window.StudentHubNotify) window.StudentHubNotify.explainIfDisabled();
 
     document.getElementById("hub-signout").addEventListener("click", async () => {
       try {

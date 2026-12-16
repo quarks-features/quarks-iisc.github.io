@@ -81,6 +81,26 @@
       .hub-avatar-menu[hidden] {
         display: none;
       }
+      /* Notifications bell: same round button as the avatar; a darker border shows "on". */
+      .hub-bell {
+        width: auto;
+        padding: 0 0.5rem;
+        gap: 0.25rem;
+        border-radius: 999px;
+        font-size: 0.85rem;
+      }
+      .hub-bell-text {
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0;
+      }
+      .hub-bell[aria-pressed="true"] {
+        border-color: var(--heading-color, #212529);
+      }
+      .hub-bell:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
       /* Show "selected" with a darker border and draw the keyboard focus ring INSIDE the
          circle: the default ring is drawn outside it and was cut off by the 48px header. */
       .hub-avatar[aria-expanded="true"] {
@@ -411,6 +431,15 @@
               {% if page.url contains 'student-hub' %}
               <!-- Installed app only: who is signed in, with Sign out. Filled in and
                    shown by the script in student-hub/index.html. -->
+              <!-- Notifications bell (installed app, signed in); shown by assets/js/student-hub-notify.js. -->
+              <button
+                type="button"
+                id="hub-notify-btn"
+                class="hub-avatar hub-bell"
+                aria-pressed="false"
+                aria-label="Notifications"
+                hidden
+              ></button>
               <button
                 type="button"
                 id="hub-avatar"
@@ -676,6 +705,7 @@
       window.STUDENT_HUB = {
         msalClientId: {{ site.student_hub.msal_client_id | jsonify }},
         verifySessionUrl: {{ site.student_hub.verify_session_url | jsonify }},
+        pushPublicKey: {{ site.student_hub.push_public_key | default: "" | jsonify }},
         hubPath: {{ "/student-hub/" | prepend: site.baseurl | jsonify }}
       };
     </script>
