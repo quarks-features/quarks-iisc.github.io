@@ -1,8 +1,8 @@
 var CONFIG = {
-  SPREADSHEET_ID: 'PASTE_SPREADSHEET_ID_HERE',  // the form-responses spreadsheet
-  RESPONSES_SHEET: 'Form Responses 1',          // raw, untrusted form responses
-  VALIDATED_SHEET: 'Validated',                 // read by the calendar script (must be the first tab)
-  CONVENERS_SHEET: 'Conveners',                 // columns: Club | Email (one row per convener)
+  SPREADSHEET_ID: 'PASTE_SPREADSHEET_ID_HERE',
+  RESPONSES_SHEET: 'Form Responses 1',
+  VALIDATED_SHEET: 'Validated',
+  CONVENERS_SHEET: 'Conveners',
   REQUIRE_CONVENER: true,
   ADMIN_EMAILS: ['admin@example.com'],
   TIMEZONE: 'Asia/Kolkata',
@@ -10,38 +10,32 @@ var CONFIG = {
     OWNER: 'your-org',
     REPO: 'quarks',
     BRANCH: 'main',
-    DIR: 'announcements'                        // adjust to Quarks' real structure
+    DIR: 'announcements'
   }
 };
 
-// Form column names (case-insensitive). First match wins.
 var F = {
-  email:   ['email address', 'email'],
-  club:    ['club name', 'club', 'category'],
-  title:   ['title', 'announcement title'],
-  date:    ['date', 'event date'],
-  start:   ['start time', 'time'],
-  end:     ['end time'],
+  email: ['email address', 'email'],
+  club: ['club name', 'club', 'category'],
+  title: ['title', 'announcement title'],
+  date: ['date', 'event date'],
+  start: ['start time', 'time'],
+  end: ['end time'],
   endDate: ['end date'],
-  loc:     ['location', 'venue'],
-  link:    ['link'],
-  desc:    ['description'],
-  cancel:  ['cancel this announcement?', 'cancel']
+  loc: ['location', 'venue'],
+  link: ['link'],
+  desc: ['description'],
+  cancel: ['cancel this announcement?', 'cancel']
 };
 
-// Columns this script adds to the responses tab.
 var HELPER = {
-  annId:  'Announcement ID',
-  path:   'Announcement Path',
+  annId: 'Announcement ID',
+  path: 'Announcement Path',
   status: 'Status',
-  error:  'Error'
+  error: 'Error'
 };
 
-// Headers of the Validated tab. Names match what the calendar script looks for.
-var V_HEADERS = ['Title', 'Date', 'Start Time', 'End Time', 'End Date', 'Location',
-                 'Club', 'Link', 'Description', 'Announcement ID', 'Calendar Event ID'];
-
-/* ---------- setup (run once, in this order) ---------- */
+var V_HEADERS = ['Title', 'Date', 'Start Time', 'End Time', 'End Date', 'Location', 'Club', 'Link', 'Description', 'Announcement ID', 'Calendar Event ID'];
 
 function setupValidatedSheet() {
   var ss = ss_();
@@ -58,7 +52,7 @@ function setupValidatedSheet() {
   });
   sh.setFrozenRows(1);
   ss.setActiveSheet(sh);
-  ss.moveActiveSheet(1); // make it the first tab: the calendar script reads the first tab
+  ss.moveActiveSheet(1);
 }
 
 function installTrigger() {
@@ -66,7 +60,6 @@ function installTrigger() {
   ScriptApp.newTrigger('onFormSubmit').forSpreadsheet(ss_()).onFormSubmit().create();
 }
 
-// Re-run any rows that ended in "Error" (e.g. after fixing a GitHub token problem).
 function retryFailed() {
   var sheet = ss_().getSheetByName(CONFIG.RESPONSES_SHEET);
   var n = sheet.getLastRow();
@@ -77,8 +70,6 @@ function retryFailed() {
     }
   }
 }
-
-/* ---------- entry point ---------- */
 
 function onFormSubmit(e) {
   var sheet = e.range.getSheet();
@@ -112,13 +103,10 @@ function processRow_(sheet, rowNum) {
   }
 }
 
-/* ---------- main logic ---------- */
-
 function handle_(ctx) {
   var email = String(pick_(ctx, F.email)).trim().toLowerCase();
   var club = String(pick_(ctx, F.club)).trim();
 
-  // Authorisation first: before anything is created, edited or deleted.
   if (!email) reject_('No email on the response. The form must collect verified email addresses.');
   if (!club) reject_('No club selected.');
   if (CONFIG.REQUIRE_CONVENER && !isConvener_(club, email)) {
@@ -128,13 +116,11 @@ function handle_(ctx) {
   var annId = String(ctx.vals[ctx.helpers.annId] || '');
   var path = String(ctx.vals[ctx.helpers.path] || '');
 
-  // Delete requested
   if (/^\s*(yes|true|cancel|delete)/i.test(String(pick_(ctx, F.cancel, true)))) {
     remove_(ctx, annId, path);
     return;
   }
 
-  // Validate everything before touching anything
   var d = parse_(ctx);
 
   if (!annId) annId = Utilities.getUuid().slice(0, 8);
@@ -159,12 +145,10 @@ function handle_(ctx) {
 function remove_(ctx, annId, path) {
   if (!annId && !path) { setStatus_(ctx, 'Nothing to delete', ''); return; }
   if (path) deleteFile_(path, 'Remove announcement ' + annId);
-  if (annId) blankValidatedTitle_(annId); // calendar script deletes the event when Title is empty
+  if (annId) blankValidatedTitle_(annId);
   ctx.sheet.getRange(ctx.rowNum, ctx.helpers.path + 1).setValue('');
   setStatus_(ctx, 'Deleted', '');
 }
-
-/* ---------- Validated tab (what the calendar script reads) ---------- */
 
 function vSheet_() {
   var sh = ss_().getSheetByName(CONFIG.VALIDATED_SHEET);
@@ -192,8 +176,6 @@ function findValidatedRow_(v, annId) {
 function upsertValidatedRow_(annId, d, club) {
   var v = vSheet_();
   var row = findValidatedRow_(v, annId) || (v.sh.getLastRow() + 1);
-  // Plain-text values (yyyy/MM/dd, HH:mm) so Sheets doesn't reinterpret them.
-  // The Calendar Event ID column is deliberately never written here (the calendar script owns it).
   var fields = {
     'Title': d.title,
     'Date': d.dateISO.replace(/-/g, '/'),
@@ -216,8 +198,6 @@ function blankValidatedTitle_(annId) {
   var row = findValidatedRow_(v, annId);
   if (row) v.sh.getRange(row, v.col['Title']).setValue('');
 }
-
-/* ---------- validation / parsing ---------- */
 
 function parse_(ctx) {
   var title = String(pick_(ctx, F.title)).trim();
@@ -261,7 +241,6 @@ function dateStr_(v, display) {
   return isNaN(d) ? '' : Utilities.formatDate(d, CONFIG.TIMEZONE, 'yyyy-MM-dd');
 }
 
-// Parses the *displayed* text ("6:00 PM", "18:00", "18:00:00").
 function timeStr_(s) {
   var m = String(s).trim().match(/^(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*([ap]m)?$/i);
   if (!m) return '';
@@ -271,8 +250,6 @@ function timeStr_(s) {
   if (ap === 'am' && h === 12) h = 0;
   return (h < 10 ? '0' : '') + h + ':' + (min < 10 ? '0' : '') + min;
 }
-
-/* ---------- convener check ---------- */
 
 function isConvener_(club, email) {
   var sh = ss_().getSheetByName(CONFIG.CONVENERS_SHEET);
@@ -284,11 +261,8 @@ function isConvener_(club, email) {
   });
 }
 
-/* ---------- Quarks announcement (GitHub) ---------- */
-
-// Adjust to whatever format Quarks expects.
 function buildMarkdown_(d, club, annId) {
-  var q = function (s) { return JSON.stringify(String(s || '')); }; // valid YAML string
+  var q = function (s) { return JSON.stringify(String(s || '')); };
   return [
     '---',
     'id: ' + q(annId),
@@ -342,11 +316,9 @@ function putFile_(path, content, message) {
 
 function deleteFile_(path, message) {
   var existing = gh_('get', path);
-  if (!existing) return; // already gone
+  if (!existing) return;
   gh_('delete', path, { message: message, sha: existing.sha, branch: CONFIG.GITHUB.BRANCH });
 }
-
-/* ---------- sheet + notification helpers ---------- */
 
 function readRow_(sheet, rowNum) {
   var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(function (h) {
@@ -407,5 +379,5 @@ function notifySubmitter_(ctx, reason) {
       'Your submission was rejected:\n\n' + reason +
       '\n\nNo announcement or calendar event was created or changed. ' +
       'If you think this is a mistake, contact the admins.');
-  } catch (e) { /* don't let an email failure mask the rejection */ }
+  } catch (e) {}
 }
