@@ -462,8 +462,4 @@ function sendPublishedEmail_(ctx, email, club, title, annId, isNew) {
   MailApp.sendEmail({to: email,subject: subject,body: body,htmlBody: html});}
 function escapeHtml_(value) {
   return String(value || '').replace(/[&<>"']/g, function (character) {
-    return {'&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;'}[character];});}
+    return {'&': '&amp;','<': '&lt;','>': '&gt;','"': '&quot;',"'": '&#39;'}[character];});}
