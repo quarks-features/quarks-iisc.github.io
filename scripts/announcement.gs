@@ -108,6 +108,7 @@ function handle_(ctx) {
   ctx.sheet.getRange(ctx.rowNum, ctx.helpers.annId + 1).setValue(annId);
   ctx.sheet.getRange(ctx.rowNum, ctx.helpers.path + 1).setValue(path);
   setStatus_(ctx, 'Published', '');
+  notifyNewEvent_(data, club, annId, isNew);
   try {sendPublishedEmail_(ctx, email, club, data.title, annId, isNew);} 
   catch (emailError) {notifyAdmins_('Announcement confirmation email failed','Announcement ' + annId + ' was published successfully, but the confirmation email to ' +email + ' failed:\n\n' + emailError.message);}}
 function vSheet_() {
@@ -161,10 +162,10 @@ function parse_(ctx) {
   if (!title) reject_('Announcement Title is required.');
   var dateValue = pick_(ctx, F.date);
   var dateDisplay = pick_(ctx, F.date, true);
-  var dateISO = dateStr_(dateValue, dateDisplay);
+  var dateISO = datestr_(dateValue, dateDisplay);
   if (!dateISO) reject_('A valid Date is required.');
   var timeRaw = String(pick_(ctx, F.time, true) || '').trim();
-  var time = timeRaw ? timeStr_(timeRaw) : '';
+  var time = timeRaw ? timestr_(timeRaw) : '';
   if (timeRaw && !time) {reject_('Could not read Time "' + timeRaw + '".');}
   var link = String(pick_(ctx, F.link) || '').trim();
   if (link && !/^https?:\/\//i.test(link)) {reject_('Link must start with http:// or https://');}
@@ -176,14 +177,14 @@ function parse_(ctx) {
     link: link,
     description: String(pick_(ctx, F.description) || '').trim(),
     poster: String(pick_(ctx, F.poster) || '').trim()};}
-function dateStr_(value, display) {
+function datestr_(value, display) {
   if (value instanceof Date && !isNaN(value.getTime())) {return Utilities.formatDate(value, CONFIG.TIMEZONE, 'yyyy-MM-dd');}
   var textValue = String(display || value || '').trim();
   if (!textValue) return '';
   var parsed = new Date(textValue);
   if (isNaN(parsed.getTime())) return '';
   return Utilities.formatDate(parsed, CONFIG.TIMEZONE, 'yyyy-MM-dd');}
-function timeStr_(value) {
+function timestr_(value) {
   var match = String(value).trim().match(/^(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*([ap]m)?$/i);
   if (!match) return '';
   var hour = parseInt(match[1], 10);
@@ -392,6 +393,7 @@ function handleCancellation_(ctx) {
   throw new Error('The cancellation notice was rolled back, but the original announcement could not be deleted. ' + deleteError.message);}
   validated.sh.getRange(validatedRow,validated.col['Announcement Status']).setValue('Cancelled');
   validated.sh.getRange(validatedRow,validated.col['Cancellation Reason']).setValue(reason);
+  notifyCancelled_(title, club, reason, annId);
   try {MailApp.sendEmail(email,
       'Announcement cancellation processed: ' + title,
       'Your cancellation request has been processed successfully.\n\n' +
@@ -460,8 +462,4 @@ function sendPublishedEmail_(ctx, email, club, title, annId, isNew) {
   MailApp.sendEmail({to: email,subject: subject,body: body,htmlBody: html});}
 function escapeHtml_(value) {
   return String(value || '').replace(/[&<>"']/g, function (character) {
-    return {'&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;'}[character];});}
+    return {'&': '&amp;','<': '&lt;','>': '&gt;','"': '&quot;',"'": '&#39;'}[character];});}
