@@ -706,6 +706,7 @@
         msalClientId: {{ site.student_hub.msal_client_id | jsonify }},
         verifySessionUrl: {{ site.student_hub.verify_session_url | jsonify }},
         pushPublicKey: {{ site.student_hub.push_public_key | default: "" | jsonify }},
+        pushSubscribeUrl: {{ site.student_hub.push_subscribe_url | default: "" | jsonify }},
         hubPath: {{ "/student-hub/" | prepend: site.baseurl | jsonify }}
       };
     </script>

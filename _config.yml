@@ -90,7 +90,11 @@ student_hub:
   # Push notifications (installed app only). The PUBLIC half of the push key pair
   # (VAPID, URL-safe base64, 87 characters). Leave empty until the sender exists:
   # empty hides the "Turn on notifications" switch. Never put the private half here.
-  push_public_key: ""
+  push_public_key: "BH0alA8nrFO-Vs0TungK822c8ITwSgHbm4ANuFtYhN9HLo_fmorFVbs7CEzeFgjSorD7jHFUsAgRrQTVfLhMkhU"
+  # The push-subscribe Edge Function (supabase/functions/push-subscribe): the app
+  # sends it each phone that turns the bell On or Off. Deploy it in the same project
+  # as verify-session. Empty = the bell works on the phone only and saves nothing.
+  push_subscribe_url: "https://adwtxgeoppbanxqqfmik.supabase.co/functions/v1/push-subscribe"
 
 exclude: [changelog.md, LICENSE.txt, README.md, Gemfile, Gemfile.lock, supabase]
 

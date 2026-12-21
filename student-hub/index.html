@@ -538,7 +538,12 @@ sitemap: false
     document.getElementById("hub-avatar-email").textContent = who.name ? who.email || "" : "";
     avatar.hidden = false;
     // Notifications bell next to the avatar (it decides for itself whether to show).
-    if (window.StudentHubNotify) window.StudentHubNotify.init();
+    // In the local ?preview nobody is really signed in, so nothing is sent to the server.
+    if (window.StudentHubNotify) {
+      window.StudentHubNotify.init({
+        getToken: PREVIEW ? null : () => (auth ? auth.getMicrosoftIdToken() : Promise.resolve(null)),
+      });
+    }
 
     const close = () => { menu.hidden = true; avatar.setAttribute("aria-expanded", "false"); };
     const open = () => { menu.hidden = false; avatar.setAttribute("aria-expanded", "true"); };

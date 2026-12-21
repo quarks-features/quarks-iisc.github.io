@@ -9,29 +9,69 @@
 //      _config.yml (student_hub.push_public_key).
 //   2. When the student taps it, asks the phone for permission (never on page
 //      load) and creates this phone's push subscription. Tapping again turns it off.
-//   3. Hands the subscription to saveSubscription() below. THAT FUNCTION IS A
-//      PLACEHOLDER: nothing is stored anywhere yet. Whoever builds the sender
-//      replaces its body (and forgetSubscription's) with a call to the server.
+//   3. Tells the server (the push-subscribe Supabase function) about this phone, so the
+//      sender knows where to send. Turning On must reach the server: if it cannot, the
+//      phone's subscription is undone, the bell stays Off and an error popup explains.
+//      Turning Off is best effort: the phone is unsubscribed either way, and a leftover
+//      server entry is cleaned up the next time a notification is sent.
+//      While the app is open and the bell is On, the subscription is saved again once
+//      per opening, quietly, in case the phone's address changed or the entry was lost.
 //
 // Showing a notification and opening the hub when it is tapped is done by
 // student-hub/sw.js.
 (function () {
   var button;
   var ready = Promise.resolve(); // settles once the bell has read the phone's setting
+  var getToken = null; // () => Promise<Microsoft ID token or null>; set by init()
+  var subscribeUrl = ""; // the push-subscribe function; set by init()
 
-  // ---- Placeholders for the server side (not built yet) ------------------
+  // ---- Talking to the server ----------------------------------------------
   // `subscription` is the standard push subscription; subscription.toJSON()
-  // gives { endpoint, keys: { p256dh, auth } }, which is what a sender needs.
+  // gives { endpoint, keys: { p256dh, auth } }, which is what the sender needs.
+  // Resolves to false when there is nobody to talk to (no address configured, or the
+  // local ?preview where nobody is signed in); rejects when the server says no.
+  function userError(text) {
+    var err = new Error(text);
+    err.userMessage = text;
+    return err;
+  }
+  function callServer(body) {
+    if (!subscribeUrl || !getToken) return Promise.resolve(false);
+    return getToken()
+      .then(function (token) {
+        if (!token) throw userError("Your sign-in has expired. Please sign out, sign in again and try once more.");
+        body.token = token;
+        return fetch(subscribeUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      })
+      .then(function (response) {
+        if (response.status === 401) throw userError("Your sign-in has expired. Please sign out, sign in again and try once more.");
+        if (!response.ok) throw new Error("push-subscribe returned HTTP " + response.status);
+        return true;
+      });
+  }
   function saveSubscription(subscription) {
-    // TODO(server): send subscription.toJSON() to the place that keeps the list.
-    // For now just announce it, so the page (and the tests) can see it happened.
-    document.dispatchEvent(new CustomEvent("studenthub:push-subscribed", { detail: subscription.toJSON() }));
-    return Promise.resolve();
+    return callServer({ action: "subscribe", subscription: subscription.toJSON() }).then(function () {
+      // Also announce it, so the page (and the tests) can see it happened.
+      document.dispatchEvent(new CustomEvent("studenthub:push-subscribed", { detail: subscription.toJSON() }));
+    });
   }
   function forgetSubscription(subscription) {
-    // TODO(server): tell the server to drop subscription.endpoint.
-    document.dispatchEvent(new CustomEvent("studenthub:push-unsubscribed", { detail: { endpoint: subscription.endpoint } }));
-    return Promise.resolve();
+    return callServer({ action: "unsubscribe", endpoint: subscription.endpoint })
+      .catch(function (err) { console.warn("student-hub-notify: could not tell the server (it will clean up later)", err); })
+      .then(function () {
+        document.dispatchEvent(new CustomEvent("studenthub:push-unsubscribed", { detail: { endpoint: subscription.endpoint } }));
+      });
+  }
+  // On open: say again that this phone is subscribed. Never shows anything.
+  function resync() {
+    if (!button || button.dataset.state !== "on") return Promise.resolve();
+    return currentSubscription()
+      .then(function (sub) { return sub ? callServer({ action: "subscribe", subscription: sub.toJSON() }) : false; })
+      .catch(function (err) { console.warn("student-hub-notify: quiet re-save failed", err); });
   }
 
   // ---- Helpers -------------------------------------------------------------
@@ -102,14 +142,22 @@
             .then(function (reg) {
               return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyToBytes(key) });
             })
-            .then(saveSubscription);
+            .then(function (subscription) {
+              // The server must know about this phone, or nothing could ever be sent to it.
+              // If it cannot be told, undo the phone's subscription so the bell stays truthfully Off.
+              return saveSubscription(subscription).catch(function (err) {
+                return subscription.unsubscribe().catch(function () {}).then(function () { throw err; });
+              });
+            });
         });
       })
       .then(refresh)
       .catch(function (err) {
         console.error("student-hub-notify: could not change notifications", err);
         // Back to what is really true (Off, or On if it was already on), then say what happened.
-        return refresh().then(function () { tellError("Something went wrong. Please try again."); });
+        return refresh().then(function () {
+          tellError((err && err.userMessage) || "Something went wrong. Please try again.");
+        });
       });
   }
   // Once per opening of the app (and after signing in again): if the phone has
@@ -150,8 +198,11 @@
       button.addEventListener("click", function () { onTap(button.dataset.key); });
     }
     button.dataset.key = key;
+    // The page passes getToken (the signed-in Microsoft token) once a real sign-in exists.
+    getToken = typeof options.getToken === "function" ? options.getToken : null;
+    subscribeUrl = options.subscribeUrl !== undefined ? options.subscribeUrl : (window.STUDENT_HUB || {}).pushSubscribeUrl || "";
     render("busy");
-    ready = refresh().catch(function () { button.hidden = true; });
+    ready = refresh().then(resync).catch(function () { button.hidden = true; });
   }
 
   window.StudentHubNotify = { init: init, explainIfDisabled: explainIfDisabled };
