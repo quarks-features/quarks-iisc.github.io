@@ -107,7 +107,7 @@ function handle_(ctx) {
         try {deleteFile_(path, 'Rollback announcement ' + annId);} 
         catch (rollbackError) {}}
     throw err;}
-  ctx.sheet.getRange(ctx.rowNum, ctx.helpers.annId + 1).setValue(annId);
+  ctx.sheet.getRange(ctx.rowNum, ctx.helpers.annId + 1).setNumberFormat('@').setValue(String(annId));
   ctx.sheet.getRange(ctx.rowNum, ctx.helpers.path + 1).setValue(path);
   setStatus_(ctx, 'Published', '');
   try {
