@@ -37,6 +37,8 @@ var V_HEADERS = ['Announcement Title',
   'Calendar Event ID',
   'Announcement Status',
   'Cancellation Reason'];
+function normalizeHeader_(value) {
+  return String(value || '').trim().toLowerCase();}
 function setupValidatedSheet() {
   var ss = ss_();
   var sh = ss.getSheetByName(CONFIG.VALIDATED_SHEET);
@@ -108,9 +110,15 @@ function handle_(ctx) {
   ctx.sheet.getRange(ctx.rowNum, ctx.helpers.annId + 1).setValue(annId);
   ctx.sheet.getRange(ctx.rowNum, ctx.helpers.path + 1).setValue(path);
   setStatus_(ctx, 'Published', '');
-  notifyNewEvent_(data, club, annId, isNew);
-  try {sendPublishedEmail_(ctx, email, club, data.title, annId, isNew);} 
-  catch (emailError) {notifyAdmins_('Announcement confirmation email failed','Announcement ' + annId + ' was published successfully, but the confirmation email to ' +email + ' failed:\n\n' + emailError.message);}}
+  try {
+    sendPublishedEmail_(ctx, email, club, data.title, annId, isNew);} 
+    catch (emailError) {notifyAdmins_('Announcement confirmation email failed','Announcement ' + annId + ' was published successfully, but the confirmation email to ' + email + ' failed:\n\n' + emailError.message);}
+  if (data.poster) {
+    try {data.poster = makePosterPublic_(data.poster);} 
+    catch (posterError) {
+      notifyAdmins_('Poster sharing failed','Announcement ' + annId + ' was published, but poster permissions could not be changed:\n\n' + posterError.message);}}
+  try {notifyNewEvent_(data, club, annId, isNew);} 
+  catch (notificationError) {notifyAdmins_('New event notification failed','Announcement ' + annId + ' was published, but notification failed:\n\n' + notificationError.message);}}
 function vSheet_() {
   var sh = ss_().getSheetByName(CONFIG.VALIDATED_SHEET);
   if (!sh) {throw new Error('Validated tab missing. Run setupValidatedSheet() first.');}
@@ -177,6 +185,14 @@ function parse_(ctx) {
     link: link,
     description: String(pick_(ctx, F.description) || '').trim(),
     poster: String(pick_(ctx, F.poster) || '').trim()};}
+function makePosterPublic_(posterUrl) {
+  if (!posterUrl) return '';
+  var match = posterUrl.match(/[-\w]{25,}/);
+  if (!match) throw new Error('Could not extract Google Drive file ID from poster URL: ' + posterUrl);
+  var file = DriveApp.getFileById(match[0]);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK,
+    DriveApp.Permission.VIEW);
+  return file.getUrl();}
 function datestr_(value, display) {
   if (value instanceof Date && !isNaN(value.getTime())) {return Utilities.formatDate(value, CONFIG.TIMEZONE, 'yyyy-MM-dd');}
   var textValue = String(display || value || '').trim();
@@ -293,8 +309,6 @@ function setStatus_(ctx, status, errorMessage) {
   var errorColumn = ctx.helpers.error + 1;
   ctx.sheet.getRange(ctx.rowNum, statusColumn).setValue(status + ' @ ' + new Date().toISOString());
   ctx.sheet.getRange(ctx.rowNum, errorColumn).setValue(errorMessage || '');}
-function normalizeHeader_(value) {
-  return String(value || '').trim().toLowerCase();}
 function reject_(message) {
   var error = new Error(message);
   error.isRejection = true;
@@ -462,4 +476,8 @@ function sendPublishedEmail_(ctx, email, club, title, annId, isNew) {
   MailApp.sendEmail({to: email,subject: subject,body: body,htmlBody: html});}
 function escapeHtml_(value) {
   return String(value || '').replace(/[&<>"']/g, function (character) {
-    return {'&': '&amp;','<': '&lt;','>': '&gt;','"': '&quot;',"'": '&#39;'}[character];});}
+    return {'&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'}[character];});}
